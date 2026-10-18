@@ -39,6 +39,7 @@ async def mw(request: Request, call_next):
     if origin and (allow is None or origin in allow):
         cors["Access-Control-Allow-Origin"] = "*" if allow is None else origin
         cors["Vary"] = "Origin"
+        cors["Access-Control-Expose-Headers"] = "Retry-After, X-Request-ID, X-Process-Time"
     if request.method == "OPTIONS":
         resp = Response(status_code=200)
         if cors:
