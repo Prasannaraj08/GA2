@@ -15,6 +15,7 @@ app = FastAPI()
 LOGS = deque(maxlen=1000)
 HITS = {"n": 0}
 BUCKETS = defaultdict(deque)
+MAX_BUCKET_ENTRIES = 5000
 
 def allowed_origins(path):
     if path.startswith("/stats"): return {STATS_ORIGIN}
@@ -22,10 +23,18 @@ def allowed_origins(path):
     return None  # wildcard
 
 def limited(group, cid, limit, window=10):
-    now = time.time(); q = BUCKETS[(group, cid)]
+    now = time.time()
+    # Memory Guard: Evict stale buckets if bucket dict grows too large (Anti-DoS)
+    if len(BUCKETS) > MAX_BUCKET_ENTRIES:
+        stale_keys = [k for k, v in BUCKETS.items() if not v or now - v[-1] > window]
+        for sk in stale_keys:
+            del BUCKETS[sk]
+
+    q = BUCKETS[(group, cid)]
     while q and now - q[0] > window: q.popleft()
     if len(q) >= limit: return True
-    q.append(now); return False
+    q.append(now)
+    return False
 
 @app.middleware("http")
 async def mw(request: Request, call_next):
